@@ -432,19 +432,32 @@ Hooks.once('init', () => {
 });
 
 Hooks.on('getSceneControlButtons', (controls) => {
-  // Find the token controls
-  const tokenControl = controls.find(c => c.name === "token");
-  if (tokenControl && game.user.isGM) {
-    tokenControl.tools.push({
-      name: "rollInitiative5e",
-      title: "Roll Initiative 5e",
-      icon: "fas fa-dice-d20", // Font Awesome d20 icon
-      onClick: () => {
-        rollInitiativeMain(); // Call the main function
-      },
-      button: true // Renders it as a button
-    });
+  // Foundry v12 provided an array; v13 provides an object keyed by control name.
+  const tokenControl = Array.isArray(controls)
+    ? controls.find(c => c?.name === "token")
+    : controls?.token ?? Object.values(controls ?? {}).find(c => c?.name === "token");
+
+  if (!tokenControl || !game.user.isGM) return;
+
+  const toolConfig = {
+    name: "rollInitiative5e",
+    title: "Roll Initiative 5e",
+    icon: "fas fa-dice-d20", // Font Awesome d20 icon
+    onClick: () => {
+      rollInitiativeMain(); // Call the main function
+    },
+    button: true // Renders it as a button
+  };
+
+  // v13 uses an object map for tools; older versions commonly use an array.
+  if (Array.isArray(tokenControl.tools)) {
+    if (!tokenControl.tools.some(t => t?.name === toolConfig.name)) {
+      tokenControl.tools.push(toolConfig);
+    }
+  } else {
+    tokenControl.tools ??= {};
+    tokenControl.tools[toolConfig.name] = toolConfig;
   }
 });
 
-console.log(`${LOG_PREFIX} Loaded`); 
+console.log(`${LOG_PREFIX} Loaded`);
