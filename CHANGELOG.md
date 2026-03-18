@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Use the v13-native scene control `onChange` callback for the Token toolbar button instead of relying on deprecated `onClick` behavior.
+- Support both array-based and object-based Token scene control collections when inserting the toolbar button on newer Foundry versions.
+- Show a visible warning when no PCs are configured and no NPC tokens are selected, instead of silently doing nothing.
+
 ## [1.0.0] - 2025-08-30
 
 ### Added

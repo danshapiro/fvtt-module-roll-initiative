@@ -206,6 +206,7 @@ async function rollInitiativeMain() {
         ui.notifications.info("Roll Initiative 5e: No eligible combatants found (PCs with tokens on *this* scene, or selected NPCs).");
     } else {
         log("No PCs configured and no tokens selected. Macro did nothing.");
+        ui.notifications.warn("Roll Initiative 5e: No PCs are configured and no NPC tokens are selected.");
     }
     return;
   }
@@ -431,32 +432,67 @@ Hooks.once('init', () => {
   console.log(`${LOG_PREFIX} Socket listener registered`);
 });
 
-Hooks.on('getSceneControlButtons', (controls) => {
-  // Foundry v12 provided an array; v13 provides an object keyed by control name.
-  const tokenControl = Array.isArray(controls)
-    ? controls.find(c => c?.name === "token")
-    : controls?.token ?? Object.values(controls ?? {}).find(c => c?.name === "token");
+function getTokenControl(controls) {
+  return Array.isArray(controls)
+    ? controls.find(c => c?.name === "tokens" || c?.name === "token")
+    : controls?.tokens ?? controls?.token ?? Object.values(controls ?? {}).find(c => c?.name === "tokens" || c?.name === "token");
+}
 
-  if (!tokenControl || !game.user.isGM) return;
-
-  const toolConfig = {
+function getRollInitiativeToolConfig() {
+  return {
     name: "rollInitiative5e",
+    order: 0,
     title: "Roll Initiative 5e",
-    icon: "fas fa-dice-d20", // Font Awesome d20 icon
-    onClick: () => {
-      rollInitiativeMain(); // Call the main function
+    icon: "fa-solid fa-dice-d20",
+    onChange: async (_event, active) => {
+      if (!active) return;
+      try {
+        await rollInitiativeMain();
+      } catch (error) {
+        console.error(`${LOG_PREFIX} Failed to run roll initiative tool:`, error);
+        ui.notifications.error("Roll Initiative 5e: Action failed. See console (F12).");
+      }
     },
-    button: true // Renders it as a button
+    button: true,
+    visible: true
   };
+}
 
-  // v13 uses an object map for tools; older versions commonly use an array.
+function upsertRollInitiativeTool(controls, sourceLabel = "unknown") {
+  if (!game.user.isGM) return false;
+
+  const tokenControl = getTokenControl(controls);
+  if (!tokenControl) {
+    console.warn(`${LOG_PREFIX} Token control not found during ${sourceLabel}. Available controls:`, Array.isArray(controls) ? controls.map(c => c?.name) : Object.keys(controls ?? {}));
+    return false;
+  }
+
+  const toolConfig = getRollInitiativeToolConfig();
+
   if (Array.isArray(tokenControl.tools)) {
     if (!tokenControl.tools.some(t => t?.name === toolConfig.name)) {
       tokenControl.tools.push(toolConfig);
+      return true;
     }
-  } else {
-    tokenControl.tools ??= {};
-    tokenControl.tools[toolConfig.name] = toolConfig;
+    return false;
+  }
+
+  tokenControl.tools ??= {};
+  const hadTool = !!tokenControl.tools[toolConfig.name];
+  tokenControl.tools[toolConfig.name] = toolConfig;
+  return !hadTool;
+}
+
+Hooks.on('getSceneControlButtons', (controls) => {
+  upsertRollInitiativeTool(controls, "getSceneControlButtons");
+});
+
+Hooks.on("renderSceneControls", () => {
+  const controls = ui?.controls?.controls;
+  if (!controls) return;
+  const inserted = upsertRollInitiativeTool(controls, "renderSceneControls");
+  if (inserted && ui?.controls) {
+    ui.controls.render(true);
   }
 });
 
