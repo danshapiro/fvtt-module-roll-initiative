@@ -1,5 +1,9 @@
 const MODULE_ID = "roll-initiative-5e"; // Matches the 'id' in module.json
-const LOG_PREFIX = `▲ ${MODULE_ID}:`;
+const LOG_PREFIX = `[${MODULE_ID}]`;
+const ActorClass = foundry?.documents?.Actor ?? globalThis.Actor;
+const CombatClass = foundry?.documents?.Combat ?? globalThis.Combat;
+const FilePickerApp = foundry?.applications?.apps?.FilePicker ?? globalThis.FilePicker;
+const AudioHelperAPI = foundry?.audio?.AudioHelper ?? globalThis.AudioHelper;
 
 // --- Animation Definitions (remains the same) ---
 const ANIMATIONS = [
@@ -24,7 +28,7 @@ async function getRandomFlairAsset(folderPath, extensions, assetTypeLogName, use
   const log = (...args) => console.log(`${LOG_PREFIX} Flair [${assetTypeLogName}]:`, ...args);
   const testAnimationsMode = game.settings.get(MODULE_ID, "testAnimationsMode");
   try {
-    const browseResult = await FilePicker.browse("data", folderPath, { extensions, wildcard: false });
+    const browseResult = await FilePickerApp.browse("data", folderPath, { extensions, wildcard: false });
     if (!browseResult || !browseResult.files || browseResult.files.length === 0) {
       if (!usedAssetPaths.length) ui.notifications.warn(`${MODULE_ID}: No ${assetTypeLogName}s found in '${folderPath}' for flair.`);
       return null;
@@ -50,7 +54,7 @@ async function displayInitiativeFlairAnimation(imageSrc, soundSrc, animation, te
   return new Promise(async (resolve) => {
     if (!imageSrc && !soundSrc) { resolve(); return; }
     // CSS is now loaded via module.json, so ensureInitiativeFlairStyles is not needed for injecting styles.
-    if (soundSrc && playSoundEffect) AudioHelper.play({ src: soundSrc, volume: 0.8, autoplay: true, loop: false }, true).catch(err => flairLog("Error playing sound:", soundSrc, err));
+    if (soundSrc && playSoundEffect) AudioHelperAPI.play({ src: soundSrc, volume: 0.8, autoplay: true, loop: false }, true).catch(err => flairLog("Error playing sound:", soundSrc, err));
     if (!imageSrc) { setTimeout(resolve, playSoundEffect && soundSrc ? 1000 : 50); return; }
 
     document.getElementById("combat-flair-container")?.remove(); // Clean up any previous one
@@ -64,7 +68,7 @@ async function displayInitiativeFlairAnimation(imageSrc, soundSrc, animation, te
         if (testModeName) {
           const nameDisplay = document.createElement("div");
           nameDisplay.id = "combat-flair-test-name";
-          nameDisplay.textContent = testModeName + (soundSrc ? " (🔊)" : "");
+          nameDisplay.textContent = testModeName + (soundSrc ? " (sound)" : "");
           container.appendChild(nameDisplay);
         }
         document.body.appendChild(container);
@@ -101,12 +105,12 @@ async function runAnimationTestSuite() {
     const usedSoundPaths = []; // For cycling through sounds
 
     if (animateFlair) {
-        const browseImages = await FilePicker.browse("data", flairAssetPath, { extensions: [".png", ".webp", ".PNG", ".WEBP"], wildcard: false });
+        const browseImages = await FilePickerApp.browse("data", flairAssetPath, { extensions: [".png", ".webp", ".PNG", ".WEBP"], wildcard: false });
         if (browseImages.files.length > 0) imageAssets = browseImages.files;
         else ui.notifications.warn("Roll Initiative 5e Test: No images found for testing in " + flairAssetPath);
     }
     if (playSound) {
-        const browseSounds = await FilePicker.browse("data", flairAssetPath, { extensions: [".mp3", ".wav", ".MP3", ".WAV"], wildcard: false });
+        const browseSounds = await FilePickerApp.browse("data", flairAssetPath, { extensions: [".mp3", ".wav", ".MP3", ".WAV"], wildcard: false });
         if (browseSounds.files.length > 0) soundAssets = browseSounds.files;
         else ui.notifications.warn("Roll Initiative 5e Test: No sounds found for testing in " + flairAssetPath);
     }
@@ -166,7 +170,7 @@ async function rollInitiativeMain() {
     return;
   }
 
-  const allPcUuidActors = (await Promise.all(PC_UUIDS.map(uuid => fromUuid(uuid)))).filter(actor => actor instanceof Actor);
+  const allPcUuidActors = (await Promise.all(PC_UUIDS.map(uuid => fromUuid(uuid)))).filter(actor => actor instanceof ActorClass);
   const eligiblePcDataList = [];
   const pcsWithoutTokensNames = [];
 
@@ -231,7 +235,7 @@ async function rollInitiativeMain() {
         actorId: pc.actorId, tokenId: pc.tokenId, sceneId: pc.sceneId, hidden: pc.hidden, name: pc.name
     }));
 
-    combat = await Combat.create({ scene: currentSceneId, combatants: combatantCreationData, active: true });
+    combat = await CombatClass.create({ scene: currentSceneId, combatants: combatantCreationData, active: true });
     if (!combat) {
         ui.notifications.error("Roll Initiative 5e: Failed to create combat.");
         return;
@@ -366,7 +370,7 @@ Hooks.once('init', () => {
   // Register Settings
   game.settings.register(MODULE_ID, "pcUuids", {
     name: "PC Actor UUIDs",
-    hint: "Enter PC Actor UUIDs, separated by commas. How to find: Open a PC's character sheet, right-click the book icon next to the name → \"Copy UUID\". Paste the string (e.g., 'Actor.xxxxxxxxxxxxxxxx').",
+    hint: "Enter PC Actor UUIDs, separated by commas. How to find: Open a PC's character sheet, right-click the book icon next to the name -> \"Copy UUID\". Paste the string (e.g., 'Actor.xxxxxxxxxxxxxxxx').",
     scope: "world", // "world" so GMs can configure it for all players
     config: true,   // true so it appears in module settings
     type: String,
@@ -453,7 +457,7 @@ function getRollInitiativeToolConfig() {
         ui.notifications.error("Roll Initiative 5e: Action failed. See console (F12).");
       }
     },
-    button: true,
+    button: true, // Renders it as a button
     visible: true
   };
 }
@@ -469,9 +473,11 @@ function upsertRollInitiativeTool(controls, sourceLabel = "unknown") {
 
   const toolConfig = getRollInitiativeToolConfig();
 
+  // v13 uses an object map for tools; older versions commonly use an array.
   if (Array.isArray(tokenControl.tools)) {
     if (!tokenControl.tools.some(t => t?.name === toolConfig.name)) {
       tokenControl.tools.push(toolConfig);
+      console.log(`${LOG_PREFIX} Added scene control button to array-based token tools via ${sourceLabel}.`);
       return true;
     }
     return false;
@@ -480,6 +486,9 @@ function upsertRollInitiativeTool(controls, sourceLabel = "unknown") {
   tokenControl.tools ??= {};
   const hadTool = !!tokenControl.tools[toolConfig.name];
   tokenControl.tools[toolConfig.name] = toolConfig;
+  if (!hadTool) {
+    console.log(`${LOG_PREFIX} Upserted scene control button into object-based token tools via ${sourceLabel}.`, Object.keys(tokenControl.tools));
+  }
   return !hadTool;
 }
 
@@ -487,6 +496,7 @@ Hooks.on('getSceneControlButtons', (controls) => {
   upsertRollInitiativeTool(controls, "getSceneControlButtons");
 });
 
+// Fallback for modules that replace/overwrite tool maps after getSceneControlButtons.
 Hooks.on("renderSceneControls", () => {
   const controls = ui?.controls?.controls;
   if (!controls) return;
@@ -497,3 +507,5 @@ Hooks.on("renderSceneControls", () => {
 });
 
 console.log(`${LOG_PREFIX} Loaded`);
+
+

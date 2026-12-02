@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use the v13-native scene control `onChange` callback for the Token toolbar button instead of relying on deprecated `onClick` behavior.
 - Support both array-based and object-based Token scene control collections when inserting the toolbar button on newer Foundry versions.
 - Show a visible warning when no PCs are configured and no NPC tokens are selected, instead of silently doing nothing.
+- Await initiative execution from the toolbar button and surface failures via notification/console logging instead of failing silently.
+- Use the v13 namespaced APIs (`foundry.documents.Actor`, `foundry.documents.Combat`, `foundry.applications.apps.FilePicker`, `foundry.audio.AudioHelper`) when present, falling back to the old globals, so v13 no longer logs deprecation warnings.
+
+### Changed
+- `module.json` lists Foundry 13.351 as verified. This is the code that has been running on Foundry 13.351 since March 2026.
+- Log prefix and notification text use plain ASCII.
 
 ## [1.0.0] - 2025-08-30
 
